@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import os
+
+import streamlit as st
+from audio_app_core import SUPPORTED_TYPES, make_word_document, safe_stem, transcribe_upload
+
+
+def get_api_key() -> str:
+    """Read the key from Streamlit secrets, with local environment fallback."""
+    try:
+        value = st.secrets.get("OPENAI_API_KEY", "")
+    except Exception:
+        value = ""
+    return str(value or os.getenv("OPENAI_API_KEY", "")).strip()
+
+
+st.set_page_config(page_title="Audio App", page_icon="🎙️", layout="centered")
+
+st.markdown(
+    """
+    <style>
+    :root { --ink:#182334; --muted:#6a7483; --cream:#f6f3ed; --line:#dedbd4; --accent:#ff6b4a; --green:#0a684e; }
+    .stApp { background:var(--cream); color:var(--ink); }
+    [data-testid="stHeader"] { background:transparent; }
+    .block-container { max-width:820px; padding-top:2.2rem; padding-bottom:3rem; }
+    .brand-row { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:1.2rem; }
+    .brand { font-family:Georgia,serif; font-size:1.35rem; font-weight:700; }
+    .brand-mark { display:inline-grid; place-items:center; width:32px; height:32px; border:2px solid var(--ink); border-radius:50%; margin-right:.55rem; font-size:.95rem; }
+    .private { color:var(--green); font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; }
+    .hero { text-align:center; padding:3.4rem 1rem 2rem; }
+    .eyebrow { color:var(--green); font-size:.7rem; letter-spacing:.18em; font-weight:700; }
+    .hero h1 { font-family:Georgia,serif; font-size:clamp(2.35rem,7vw,3.4rem); font-weight:400; letter-spacing:-.035em; margin:.8rem 0; }
+    .hero p { max-width:650px; margin:auto; color:var(--muted); line-height:1.65; }
+    [data-testid="stFileUploader"], [data-testid="stForm"] { background:white; border:1px solid var(--line); border-radius:16px; padding:1.25rem; box-shadow:0 18px 55px rgba(24,35,52,.06); }
+    [data-testid="stFileUploaderDropzone"] { background:#fbfaf7; border-color:#b7b5ae; }
+    .stButton > button[kind="primary"] { background:var(--accent); border-color:var(--accent); color:white; width:100%; font-weight:700; }
+    .stDownloadButton > button { background:var(--ink); border-color:var(--ink); color:white; width:100%; }
+    .helper { color:var(--muted); font-size:.82rem; margin:.3rem 0 1rem; }
+    .footer { display:flex; justify-content:space-between; color:var(--muted); font-size:.75rem; border-top:1px solid var(--line); padding-top:1.2rem; margin-top:2.5rem; }
+    @media (max-width:600px) { .private{display:none} .hero{padding-top:2.2rem} .footer{display:block} }
+    </style>
+    <div class="brand-row"><div class="brand"><span class="brand-mark">W</span>WordWave</div><div class="private">Private by default</div></div>
+    <div class="hero"><div class="eyebrow">● &nbsp; AUDIO TO DOCUMENT</div><h1>Audio App</h1><p>Upload a recording. Get a clean, editable transcript. Download it as a Word document—all in one quiet, focused workspace.</p></div>
+    """,
+    unsafe_allow_html=True,
+)
+
+uploaded = st.file_uploader(
+    "Choose your audio",
+    type=SUPPORTED_TYPES,
+    help="MP3, MP4, MPEG, M4A, OGG, WAV, or WEBM. Large recordings are split automatically.",
+)
+st.markdown('<div class="helper">Large files are automatically divided into safe segments before transcription.</div>', unsafe_allow_html=True)
+
+api_key = get_api_key()
+transcribe_clicked = st.button(
+    "Transcribe audio",
+    type="primary",
+    use_container_width=True,
+    disabled=uploaded is None,
+)
+
+if transcribe_clicked and uploaded is not None:
+    if not api_key:
+        st.error("The transcription service still needs its private OpenAI API key.")
+    else:
+        status = st.empty()
+        progress = st.progress(0)
+        try:
+            transcript = transcribe_upload(uploaded, api_key, status, progress)
+            st.session_state["transcript"] = transcript
+            st.session_state["source_name"] = uploaded.name
+            status.success("Transcript ready")
+        except Exception as exc:
+            status.error(str(exc))
+            progress.empty()
+
+if st.session_state.get("transcript"):
+    st.subheader("Your transcript")
+    edited_transcript = st.text_area(
+        "Editable transcript",
+        value=st.session_state["transcript"],
+        height=360,
+        label_visibility="collapsed",
+    )
+    st.session_state["transcript"] = edited_transcript
+    source_name = st.session_state.get("source_name", "audio")
+    document_bytes = make_word_document(edited_transcript, source_name)
+    st.download_button(
+        "Download Word document",
+        data=document_bytes,
+        file_name=f"{safe_stem(source_name)}-transcript.docx",
+        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        use_container_width=True,
+    )
+
+st.markdown(
+    '<div class="footer"><span>Your audio is used only to create your transcript.</span><span>WordWave · Simple transcription</span></div>',
+    unsafe_allow_html=True,
+)
