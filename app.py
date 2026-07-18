@@ -19,8 +19,9 @@ def get_secret(name: str) -> str:
 def require_password() -> None:
     expected_password = get_secret("APP_PASSWORD")
     if not expected_password:
-        st.error("This app is waiting for its private access password to be configured.")
-        st.stop()
+        # Local/desktop runs do not configure APP_PASSWORD. Streamlit Cloud does,
+        # so the hosted app remains protected while the desktop app opens normally.
+        return
     if st.session_state.get("authenticated"):
         return
 
