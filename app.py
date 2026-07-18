@@ -1,21 +1,42 @@
 from __future__ import annotations
 
+import hmac
 import os
 
 import streamlit as st
 from audio_app_core import SUPPORTED_TYPES, make_word_document, safe_stem, transcribe_upload
 
 
-def get_api_key() -> str:
-    """Read the key from Streamlit secrets, with local environment fallback."""
+def get_secret(name: str) -> str:
+    """Read a value from Streamlit secrets, with local environment fallback."""
     try:
-        value = st.secrets.get("OPENAI_API_KEY", "")
+        value = st.secrets.get(name, "")
     except Exception:
         value = ""
-    return str(value or os.getenv("OPENAI_API_KEY", "")).strip()
+    return str(value or os.getenv(name, "")).strip()
+
+
+def require_password() -> None:
+    expected_password = get_secret("APP_PASSWORD")
+    if not expected_password:
+        st.error("This app is waiting for its private access password to be configured.")
+        st.stop()
+    if st.session_state.get("authenticated"):
+        return
+
+    st.title("Audio App")
+    st.caption("Private transcription workspace")
+    entered_password = st.text_input("Access password", type="password")
+    if st.button("Open Audio App", type="primary", use_container_width=True):
+        if hmac.compare_digest(entered_password, expected_password):
+            st.session_state["authenticated"] = True
+            st.rerun()
+        st.error("Incorrect password.")
+    st.stop()
 
 
 st.set_page_config(page_title="Audio App", page_icon="🎙️", layout="centered")
+require_password()
 
 st.markdown(
     """
@@ -53,7 +74,7 @@ uploaded = st.file_uploader(
 )
 st.markdown('<div class="helper">Large files are automatically divided into safe segments before transcription.</div>', unsafe_allow_html=True)
 
-api_key = get_api_key()
+api_key = get_secret("OPENAI_API_KEY")
 transcribe_clicked = st.button(
     "Transcribe audio",
     type="primary",
