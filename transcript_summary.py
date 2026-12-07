@@ -31,6 +31,12 @@ for million and Bn for billion where appropriate. Preserve management's reasonin
 management's statements from a questioner's premise. State when a substantive part of a question
 was left unanswered or was unclear. Do not infer missing facts or attribute statements speculatively.
 
+11. Do not start answer bullets with phrases such as "management said," "management stated,"
+or any similar attribution. Give the actual content directly.
+12. When a statement describes management's expectation or a future projection, preserve that
+attribution and meaning using clear wording such as "Management expects". Do not omit or convert
+these future statements into completed facts.
+
 Before returning, check the notes against the full transcript for skipped exchanges, missing
 numbers and benchmarks, and omitted qualifications. Add missing details wherever supported.
 Omit greetings, filler, and these instructions. Use the transcript's language. Write questions
