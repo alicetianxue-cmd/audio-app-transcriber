@@ -10,7 +10,7 @@ from docx import Document
 from openai import BadRequestError, NotFoundError, OpenAI, PermissionDeniedError
 
 
-SUMMARY_MODEL = "gpt-5.6-terra"
+SUMMARY_MODEL = "gpt-6.2-sol"
 SUMMARY_FALLBACK_MODELS = ("gpt-4o-mini",)
 SUMMARY_INSTRUCTIONS = """Create detailed investor-call notes in plain business language.
 The reader should be able to reconstruct the substantive discussion from the notes. Prioritize
@@ -67,6 +67,7 @@ def summarize_transcript(transcript: str, api_key: str) -> tuple[list[dict], str
 
     client = OpenAI(api_key=api_key, timeout=180.0, max_retries=0)
     for model in (SUMMARY_MODEL, *SUMMARY_FALLBACK_MODELS):
+        model_options = {"reasoning": {"effort": "medium"}} if model == SUMMARY_MODEL else {}
         try:
             response = client.responses.create(
                 model=model,
@@ -74,6 +75,7 @@ def summarize_transcript(transcript: str, api_key: str) -> tuple[list[dict], str
                 input=transcript,
                 text={"format": SUMMARY_FORMAT},
                 store=False,
+                **model_options,
             )
         except (BadRequestError, NotFoundError, PermissionDeniedError):
             # Model availability and request limits may differ across models.
