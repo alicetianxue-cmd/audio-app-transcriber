@@ -137,7 +137,7 @@ if st.session_state.get("transcript"):
     if transcript_ready or summary_clicked:
         with st.spinner("Preparing the Q&A summary…"):
             try:
-                blocks = summarize_transcript(edited_transcript, api_key)
+                blocks, summary_model = summarize_transcript(edited_transcript, api_key)
                 summary_bytes, summary_name = make_summary_word_document(blocks, source_name)
             except Exception:
                 st.warning("The summary could not be generated. Use the summary button to retry. "
@@ -145,10 +145,13 @@ if st.session_state.get("transcript"):
             else:
                 report = (summary_bytes, summary_name, edited_transcript)
                 st.session_state["summary_report"] = report
+                st.session_state["summary_model"] = summary_model
     if report:
         summary_bytes, summary_name, summarized_text = report
         if summarized_text != edited_transcript:
             st.caption("This summary is from an earlier version of the transcript. Regenerate it to include your edits.")
+        if summary_model := st.session_state.get("summary_model"):
+            st.caption(f"Summary model · {summary_model}")
         st.download_button(
             "Download transcript summary (.docx)",
             data=summary_bytes,
