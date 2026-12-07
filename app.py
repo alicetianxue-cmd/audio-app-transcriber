@@ -5,6 +5,10 @@ import os
 
 import streamlit as st
 from audio_app_core import SUPPORTED_TYPES, make_word_document, safe_stem, transcribe_upload
+from transcript_summary import make_summary_word_document, summarize_transcript
+
+
+WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 def get_secret(name: str) -> str:
@@ -63,7 +67,7 @@ st.markdown(
     @media (max-width:600px) { .private{display:none} .hero{padding-top:2.2rem} .footer{display:block} }
     </style>
     <div class="brand-row"><div class="brand"><span class="brand-mark">W</span>WordWave</div><div class="private">Private by default</div></div>
-    <div class="hero"><div class="eyebrow">● &nbsp; AUDIO TO DOCUMENT</div><h1>Audio App</h1><p>Upload a recording. Get a clean, editable transcript. Download it as a Word document—all in one quiet, focused workspace.</p></div>
+    <div class="hero"><div class="eyebrow">● &nbsp; AUDIO TO DOCUMENT</div><h1>Audio App</h1><p>Upload a recording to get an editable transcript and a detailed Q&amp;A summary as separate Word documents.</p></div>
     """,
     unsafe_allow_html=True,
 )
@@ -83,6 +87,7 @@ transcribe_clicked = st.button(
     disabled=uploaded is None,
 )
 
+transcript_ready = False
 if transcribe_clicked and uploaded is not None:
     if not api_key:
         st.error("The transcription service still needs its private OpenAI API key.")
@@ -91,8 +96,13 @@ if transcribe_clicked and uploaded is not None:
         progress = st.progress(0)
         try:
             transcript = transcribe_upload(uploaded, api_key, status, progress)
+            if not transcript.strip():
+                raise ValueError("No speech was transcribed from this recording.")
             st.session_state["transcript"] = transcript
+            st.session_state["transcript_editor"] = transcript
             st.session_state["source_name"] = uploaded.name
+            st.session_state.pop("summary_report", None)
+            transcript_ready = True
             status.success("Transcript ready")
         except Exception as exc:
             status.error(str(exc))
@@ -100,24 +110,54 @@ if transcribe_clicked and uploaded is not None:
 
 if st.session_state.get("transcript"):
     st.subheader("Your transcript")
+    if "transcript_editor" not in st.session_state:
+        st.session_state["transcript_editor"] = st.session_state["transcript"]
     edited_transcript = st.text_area(
         "Editable transcript",
-        value=st.session_state["transcript"],
+        key="transcript_editor",
         height=360,
         label_visibility="collapsed",
     )
-    st.session_state["transcript"] = edited_transcript
     source_name = st.session_state.get("source_name", "audio")
     document_bytes = make_word_document(edited_transcript, source_name)
     st.download_button(
-        "Download Word document",
+        "Download raw transcript (.docx)",
         data=document_bytes,
         file_name=f"{safe_stem(source_name)}-transcript.docx",
-        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        mime=WORD_MIME,
         use_container_width=True,
     )
 
+    report = st.session_state.get("summary_report")
+    summary_clicked = st.button(
+        "Regenerate summary" if report else "Generate summary",
+        key="generate_summary",
+        disabled=not api_key or not edited_transcript.strip(),
+    )
+    if transcript_ready or summary_clicked:
+        with st.spinner("Preparing the Q&A summary…"):
+            try:
+                blocks = summarize_transcript(edited_transcript, api_key)
+                summary_bytes, summary_name = make_summary_word_document(blocks, source_name)
+            except Exception:
+                st.warning("The summary could not be generated. Use the summary button to retry. "
+                           "Your raw transcript is available above.")
+            else:
+                report = (summary_bytes, summary_name, edited_transcript)
+                st.session_state["summary_report"] = report
+    if report:
+        summary_bytes, summary_name, summarized_text = report
+        if summarized_text != edited_transcript:
+            st.caption("This summary is from an earlier version of the transcript. Regenerate it to include your edits.")
+        st.download_button(
+            "Download transcript summary (.docx)",
+            data=summary_bytes,
+            file_name=summary_name,
+            mime=WORD_MIME,
+            use_container_width=True,
+        )
+
 st.markdown(
-    '<div class="footer"><span>Your audio is used only to create your transcript.</span><span>WordWave · Simple transcription</span></div>',
+    '<div class="footer"><span>WordWave · Private transcription workspace</span></div>',
     unsafe_allow_html=True,
 )
